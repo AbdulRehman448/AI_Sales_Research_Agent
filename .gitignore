@@ -1,0 +1,33 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# --- Node ---
+node_modules/
+.next/
+dist/
+build/
+
+# --- Environment ---
+# .env.example is intentionally NOT ignored — it's the committed template.
+.env
+.env.local
+.env.*.local
+
+# --- OS ---
+.DS_Store
+Thumbs.db
+
+# --- Logs ---
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# --- Lockfiles are intentionally NOT ignored ---
+# uv.lock and pnpm-lock.yaml must be committed (docs/engineering-standards.md Section 5).
