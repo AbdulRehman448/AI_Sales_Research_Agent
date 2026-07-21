@@ -97,6 +97,12 @@ Use an `.nvmrc` (or equivalent version-pin file) once the frontend scaffold exis
 
 ## 6. Coding Standards
 
+### General
+
+- **All timestamps are stored, computed, and transmitted in UTC.** Convert to a user's local time zone only at the final presentation layer (frontend display formatting); never store or compare times in local time server-side. Database columns, API payloads, and logs are UTC, ISO 8601 formatted (e.g., `2026-07-21T14:30:00Z`).
+
+**Why:** a mix of local and UTC timestamps across services is a reliable source of off-by-some-hours bugs, especially around DST transitions — a single UTC-everywhere rule removes the ambiguity entirely.
+
 ### For Python
 
 - Follow **PEP 8** as the baseline style; formatting and linting are automated via **`ruff`** (covers both lint rules and formatting), not left to individual judgment.
@@ -163,6 +169,8 @@ Use an `.nvmrc` (or equivalent version-pin file) once the frontend scaffold exis
 **Why a table, not prose:** naming inconsistency is one of the most common sources of low-grade friction in a codebase (`companyId` vs `company_id` vs `CompanyID` across a single request/response cycle). A single reference table removes ambiguity and makes deviations easy to spot in review.
 
 **Rule of thumb across all categories:** names describe *what something is* or *what it does*, not how it's implemented (`research_service.py`, not `helper_v2.py`).
+
+**Ubiquitous language:** business concepts get exactly one name, used identically in code, database schema, API payloads, UI copy, and documentation — a "company" is never a "prospect" in one layer and an "account" in another. When the business changes a term, every layer is updated together; the term is the same everywhere on purpose, not by coincidence.
 
 ---
 
@@ -234,7 +242,7 @@ No folder tree is defined here — these are the *principles* that will govern t
 ## 11. Logging Standards
 
 - **Structured logging (JSON) in all non-local environments** — logs are machine-parseable, not just human-readable strings.
-- **Every log line tied to a request carries a correlation/request ID**, propagated from the API layer through to any background worker or AI provider call that request triggers, so a single user action can be traced end-to-end across logs.
+- **Every log line tied to a request carries a standard set of correlation identifiers** — `request_id` always, plus `job_id`, `user_id`, and `report_id` where applicable — propagated from the API layer through to any background worker or AI provider call that request triggers, so a single user action can be traced end-to-end across logs.
 - **Log levels are meaningful and consistent**: `DEBUG` for local diagnostics, `INFO` for normal operational events, `WARNING` for recoverable anomalies, `ERROR` for failures requiring attention, `CRITICAL` reserved for failures threatening system availability.
 - **Never log secrets, credentials, tokens, or raw PII.** If a payload might contain sensitive fields, redact them before logging rather than logging selectively-chosen fields (allowlist, not denylist).
 - **Log actionable information**, not noise — a log line should help someone debug an incident, not just prove that a line of code executed.
@@ -265,7 +273,7 @@ No folder tree is defined here — these are the *principles* that will govern t
   ```
 
 - **Use standard HTTP status codes correctly** — `200`/`201` for success, `400` for validation errors, `401`/`403` for auth failures, `404` for missing resources, `409` for conflicts, `422` for semantically invalid input, `500` for unexpected server errors. Status codes are not decoration; clients and monitoring depend on them.
-- **Pagination is consistent across all list endpoints** (e.g., cursor- or offset-based — pick one project-wide) with pagination metadata returned in `meta`, not invented per-endpoint.
+- **Cursor-based pagination is standard across all list endpoints** — an opaque cursor token (not a raw offset) is returned in `meta` and accepted as a query parameter to fetch the next page. Offset-based pagination is not used, since it drifts under concurrent writes and degrades on large tables; cursor pagination avoids both.
 - **API versioning via URL prefix** (`/api/v1/...`). A breaking change to a response shape requires a new version, not an in-place mutation of `v1`.
 - **Error codes are stable identifiers** (e.g., `RESOURCE_NOT_FOUND`), separate from the human-readable `message`, so frontend/clients can branch on error type without string-matching prose.
 
@@ -276,7 +284,8 @@ No folder tree is defined here — these are the *principles* that will govern t
 ## 14. Documentation Standards
 
 - **Public functions, classes, and modules are documented** (docstrings in Python, TSDoc in TypeScript) — focus on *why* and *contract* (inputs, outputs, side effects), not restating the code.
-- **Every deployable unit (backend, frontend) has its own README** covering local setup, how to run tests, and how to run it locally — a new contributor should be productive from that README alone.
+- **A root README is required from day one**, covering project overview, local setup, and how to run the system end-to-end — it is the single source of truth until the backend and frontend are independently runnable.
+- **Backend and frontend each get their own README once independently runnable** (i.e., once each has its own local dev/test workflow distinct from whole-system setup), covering that component's local setup, how to run its tests, and how to run it in isolation.
 - **Significant architectural or technical decisions are recorded as ADRs**, not left as tribal knowledge or buried in a PR description (see Section 19).
 - **API documentation is generated, not hand-maintained**, via FastAPI's automatic OpenAPI schema — hand-written API docs drift from the actual implementation almost immediately.
 - **Documentation is reviewed like code.** A PR that changes behavior described in a README or docs file updates that file in the same PR.
@@ -287,7 +296,7 @@ No folder tree is defined here — these are the *principles* that will govern t
 
 ## 15. Testing Standards
 
-- **Backend:** `pytest`, with a defined minimum coverage target for new code (agree on a number, e.g. 80%, once the codebase exists — coverage percentage on an empty codebase is meaningless).
+- **Backend:** `pytest`. Prioritize meaningful coverage of critical business logic (service layer, domain rules, provider abstractions) over chasing an arbitrary coverage percentage — a high percentage achieved by testing trivial getters is worse than a lower percentage that exercises every important code path and edge case.
 - **Frontend:** Vitest (or Jest) for unit tests, React Testing Library for component tests — tests interact with components the way a user would (by role/text), not by reaching into implementation details.
 - **Test pyramid**: many fast unit tests, fewer integration tests (real DB/Redis via test containers, not mocks, for anything testing persistence behavior), a small number of end-to-end tests covering critical user journeys only.
 - **Naming**: test files mirror the module under test (`research_service.py` → `test_research_service.py`; `CompanyCard.tsx` → `CompanyCard.test.tsx`), and test names describe the behavior under test, not the implementation (`test_returns_404_when_company_not_found`, not `test_function_2`).
@@ -336,6 +345,7 @@ Every PR review should confirm:
 These principles govern how the system should evolve as it grows, without being scaffolded prematurely today:
 
 - **Clean Architecture**: business logic (the "core") should not depend on frameworks, databases, or external providers — those are details plugged into the core, not the foundation it's built on. This keeps the core testable and portable.
+- **Dependency Rule**: dependencies point inward only. Outer layers (frameworks, database drivers, AI provider SDKs, HTTP handlers) may depend on inner layers (business logic, domain models), but inner layers must never import from or reference outer layers. A dependency pointing outward is an architecture violation, not a style nitpick.
 - **Dependency Injection**: components declare what they need (a database session, an AI provider client) rather than constructing their own dependencies — enables swapping implementations (e.g., a fake AI provider in tests) without changing the component itself.
 - **Repository Pattern**: data access is abstracted behind a repository interface, so business logic depends on "give me a company by ID," not on SQLAlchemy query syntax directly. This isolates the impact of a future ORM or database change.
 - **Service Layer**: business logic lives in service/use-case functions independent of the HTTP layer, so the same logic can be invoked from an API route, a background worker, or a script without duplication.
@@ -374,6 +384,59 @@ What becomes easier or harder as a result? What are the trade-offs we accepted?
 
 **Immutability:** an accepted ADR is not edited to reflect a later change of mind — it is marked **Superseded** and a new ADR is written referencing it. This preserves an honest history of how the system's thinking evolved, rather than rewriting history to look like the current decision was always the plan.
 
+**Worked example — ADR-000:**
+
+```
+# ADR 0000: Foundational Architecture and Technology Stack
+
+Status: Accepted
+Date: 2026-07-21
+
+## Context
+The project needed an initial set of architectural and technology decisions
+before any code was written, so that early structure (module boundaries,
+dependency direction, provider integration points) is built toward the
+intended target shape rather than retrofitted later.
+
+## Decision
+We adopt the following as the foundational architecture for the AI Sales
+Research Agent platform:
+
+- **Modular Monolith** — a single deployable service organized into clearly
+  bounded domain modules, rather than microservices, until a specific module
+  demonstrates a genuine need to scale or deploy independently.
+- **Clean Architecture** — business logic (the core) does not depend on
+  frameworks, databases, or external providers; those are details plugged
+  into the core (Section 18).
+- **FastAPI** as the backend framework, exposing the REST API and
+  orchestrating AI-driven research tasks.
+- **Next.js (React)** as the frontend framework, serving the user-facing
+  application.
+- **Supabase** (PostgreSQL, Auth, Storage) as the system of record, identity
+  provider, and file storage.
+- **Redis** for queuing and caching.
+- **Provider Abstraction** — AI providers (and other swappable externals) are
+  accessed through an internal interface, never called directly from
+  business logic (Section 18, Section 20).
+- **API + Worker Runtime** — the system runs as two deployable processes
+  sharing the same core codebase: an API process handling synchronous
+  requests, and a worker process handling background/queued jobs, both
+  invoking the same service layer.
+
+## Consequences
+- Early development stays simple (one deployable unit, one repo, no
+  cross-service network calls) while still being structured so a module
+  could be extracted into its own service later if needed.
+- Clean Architecture and Provider Abstraction add a small amount of upfront
+  indirection in exchange for testability and the ability to swap
+  frameworks/providers without rewriting business logic.
+- The API and worker sharing a codebase means a single service-layer bug
+  affects both request handling and background jobs — mitigated by the
+  testing standards in Section 15.
+```
+
+This ADR documents decisions already made prior to this document's adoption. Any decision from this point forward gets its own sequentially numbered ADR, following the process above.
+
 ---
 
 ## 20. AI Development Principles
@@ -385,6 +448,7 @@ Because this product's core value is AI-driven, the following principles apply s
 - **Design for determinism where it's achievable.** Cache and log AI provider inputs/outputs so behavior can be replayed and debugged; don't rely on an AI call's non-determinism where a deterministic step (a database lookup, a rules-based check) would do.
 - **Token usage and cost are first-class concerns**, not an afterthought — usage is tracked and attributable (per request, per customer where relevant), so cost regressions are visible before they become a billing surprise.
 - **Human-in-the-loop / guardrails before AI output reaches customers unreviewed**, especially early on — validate, filter, or bound AI-generated content (schema-validate structured outputs, apply content checks) rather than passing raw model output straight through.
+- **Structured AI output is validated against a schema before use.** Any AI response consumed as structured data (JSON, function-call arguments, etc.) is parsed and validated against a Pydantic model (or equivalent) immediately after the provider call — a response that fails validation is treated as a provider error (retried, logged, or surfaced), never passed downstream unvalidated or coerced into shape.
 - **Evaluate before scaling a change.** A prompt or model change is tested against a representative set of cases before being rolled out broadly, the same way a code change is tested before deployment.
 
 **Why:** AI-provider calls are simultaneously the most valuable and least predictable part of this system — the principles above exist to bring the same engineering rigor (versioning, review, cost visibility, testability) to AI behavior that already applies to conventional code.
@@ -407,6 +471,7 @@ Because this product's core value is AI-driven, the following principles apply s
 ## 22. Background Worker Standards
 
 - **Tasks must be idempotent.** A task that runs twice (due to retry, a crashed worker, or an at-least-once queue) must not produce a different or duplicated result the second time.
+- **Idempotency isn't limited to queued tasks — it applies to any retryable operation.** Client-retried HTTP requests, calls to AI providers, and calls to external APIs must all be safe to execute more than once. Use an idempotency key (a caller-supplied or generated unique identifier, checked before re-executing a mutating operation) wherever a caller might reasonably retry a request that already succeeded.
 - **Explicit retry and backoff policy per task type** — define max attempts and backoff strategy deliberately; don't rely on queue defaults without considering whether this task should retry at all (some failures should not be retried automatically).
 - **Dead-letter handling for repeatedly-failing jobs** — a task that exhausts its retries goes somewhere visible (a dead-letter queue with alerting), not into silent data loss.
 - **Every task has a timeout.** An unbounded long-running task risks starving worker capacity for unrelated jobs.
@@ -441,6 +506,84 @@ Distinct from Logging (Section 11) — logging tells you what happened in one pl
 - **Avoid N+1 queries.** Any loop that issues a database query per iteration is a defect, not a stylistic choice — use joins, batched fetches, or the ORM's eager-loading features instead.
 
 **Why:** performance problems are far cheaper to prevent architecturally (async I/O, sensible caching, no N+1 queries) than to retrofit once a feature is live and slow under real load.
+
+---
+
+## 25. Knowledge Management & Engineering Vault Standards
+
+The **Engineering-Vault** is a persistent knowledge base, separate from the codebase, that captures the history, reasoning, and reusable knowledge behind the system as it's built. Where Section 14 covers documenting code and Section 19 covers documenting architecture decisions, this section defines the discipline for keeping the Vault itself current.
+
+**Core rules:**
+
+- Every completed milestone must update the Engineering-Vault.
+- Every completed feature must update the relevant documentation and the Development Log.
+- Every bug fix must be documented.
+- Every architecture change must update the Architecture notes.
+- Every important engineering decision must be recorded.
+- Every reusable learning must be stored in the Knowledge section.
+- Every reusable AI prompt must be stored in the Prompts section (Section 27).
+- **Documentation is part of the implementation** — a change that alters behavior but doesn't update the Vault is incomplete, not "done with a follow-up."
+- **A task is not complete until the codebase and the Engineering-Vault are synchronized** (see Section 26).
+- **Vault updates are scoped to what the current task actually touched.** Update the documents relevant to the change; don't rewrite or reorganize unrelated notes as a side effect. The Vault stays valuable by staying accurate and free of duplication, not by being maximally thorough on every PR.
+
+**Documentation standards by artifact type:**
+
+- **Development Logs** — one entry per completed feature or milestone: what shipped, the date, links to the relevant PR(s), and a short summary of what changed and why. Chronological and append-only.
+- **Features** — one doc per feature: purpose, scope, key decisions made while building it, and how to use or extend it. Updated in place (not just created) if the feature's behavior later changes.
+- **Architecture** — the current-state description of how the system is put together (modules, boundaries, data flow). This reflects **current reality**, not history — when architecture changes, these notes are edited in place, with the "why it changed" captured via a Decision entry or ADR (Section 19), not duplicated into the Architecture notes themselves.
+- **Decisions** — engineering decisions worth recording but not significant enough for a formal ADR: a short entry with context, decision, and consequence. Cross-reference an ADR number when one exists instead of restating it.
+- **Bugs** — one entry per non-trivial bug fixed: symptom, root cause, fix, and how to prevent the same class of bug (a test, a lint rule, a pattern change). Trivial fixes don't need an entry; anything that took real debugging time does.
+- **Learnings** — reusable, general-purpose knowledge gained while building the system (a library gotcha, a performance insight, a Supabase/Redis quirk) that isn't tied to one specific feature or bug, written so a future contributor solving a similar problem can find it.
+- **Reusable Prompts** — AI prompts worth reusing across tasks, stored per the AI Prompt Management Standards (Section 27): prompt ID, version, purpose, and the prompt text itself.
+- **Reviews** — notable outcomes from code or design review that produced a decision or a standing convention, not a log of every PR review. Only reviews that changed how the team works belong here.
+- **Release Notes** — a user- or stakeholder-facing summary of what changed in a given release, written in plain language, kept separate from the internal Development Log.
+
+**Why:** a codebase eventually explains *what* the system does, but not *why* it evolved that way, what was tried and discarded, or what a contributor should already know before touching a given area. The Engineering-Vault is where that knowledge lives — it only stays useful if updating it is treated as part of finishing the work, not an optional afterthought.
+
+---
+
+## 26. Definition of Done (DoD)
+
+A task (feature, bug fix, or chore) is only considered complete when all of the following are true:
+
+- [ ] **Code implemented** — the change fulfills the requirement described in the issue/PR, including reasonable edge cases.
+- [ ] **Tests passing** — new/updated tests exist per Section 15, and the full suite (plus CI) is green.
+- [ ] **Documentation updated** — docstrings/TSDoc, READMEs, and OpenAPI-derived docs affected by the change are current (Section 14).
+- [ ] **Engineering-Vault updated** — the relevant Development Log, Feature, Architecture, Decision, Bug, or Learning entries are updated per Section 25.
+- [ ] **Architecture reviewed** — if the change affects system structure or module boundaries, the Architecture notes reflect the new state.
+- [ ] **Decisions recorded (if applicable)** — any significant, non-obvious choice made while building the feature is captured as a Decision entry or ADR (Section 19).
+- [ ] **Bugs documented (if applicable)** — any non-trivial bug found and fixed along the way has a Bugs entry (Section 25).
+- [ ] **Learnings recorded** — anything reusable learned while doing the work is captured in the Knowledge/Learnings section, even if the task itself didn't produce a formal decision.
+- [ ] **Commit created** — the work is committed per the Git Strategy (Section 8), with a Conventional Commits message.
+
+**Why:** "done" is ambiguous unless it's defined the same way for everyone. This checklist makes the Engineering-Vault and documentation requirements as non-negotiable as tests passing, rather than a nice-to-have that erodes under deadline pressure.
+
+---
+
+## 27. AI Prompt Management Standards
+
+Prompts are a form of source code — they determine system behavior as directly as a function body does — and are managed with equivalent rigor:
+
+- **Prompt IDs** — every prompt used in the system has a stable, unique identifier (e.g., `research.company-summary.v1`), so it can be referenced from code, logs, and the Engineering-Vault without ambiguity.
+- **Prompt versioning** — a change to a prompt's wording, structure, or intent is a new version, not an in-place edit; old versions are retained (at minimum in version control/Vault history) so behavior regressions can be bisected the same way a code regression can.
+- **Prompt ownership** — each prompt has a clear owner (a person or team) responsible for its behavior and quality over time, the same way a service or module has an owner.
+- **Prompt review** — a prompt change goes through the same PR review process as code (Section 17), since it changes system behavior; reviewers evaluate it against the representative test cases referenced in Section 20.
+- **Prompt storage** — prompts are stored as versioned artifacts under a dedicated `backend/prompts/` directory (or the equivalent for the given service), not as inline string literals scattered through business logic; reusable prompts are additionally indexed in the Engineering-Vault's Prompts section (Section 25).
+- **Separation from business logic** — code that calls an AI provider retrieves a prompt by ID/version through the provider abstraction (Section 18, Section 20); it does not construct or mutate prompt text inline at the call site.
+
+**Why:** treating prompts as an afterthought — inline strings with no version history and no review — makes AI behavior regressions invisible until a customer notices. Managing prompts like code gives them the same traceability.
+
+---
+
+## 28. Dependency Update Policy
+
+- **Patch updates** (e.g., `1.2.3` → `1.2.4`): applied routinely, batched, and merged with a green CI run — no individual changelog review required, but CI passing is non-negotiable.
+- **Minor updates** (e.g., `1.2.x` → `1.3.0`): reviewed at a regular cadence (not immediately on release), changelog skimmed for relevant behavior changes, applied via its own PR with CI green — low-risk given semantic versioning norms, but not fully automatic.
+- **Major updates** (e.g., `1.x` → `2.0`): treated as a deliberate task, not routine maintenance — changelog/breaking changes reviewed in full, upgrade done on its own branch/PR isolated from feature work, and considered for an ADR (Section 19) if it changes how the system is built or used.
+- **Security updates** (any dependency with a known CVE affecting this project): highest priority regardless of patch/minor/major classification — applied out-of-band from the normal cadence, as soon as a fix is available and verified compatible, per the dependency scanning requirement in Section 16.
+- **Lockfiles remain the source of truth** (Section 5) — a dependency update PR always includes the updated lockfile, never a manual version bump in a manifest file alone.
+
+**Why:** treating all dependency updates the same either means constant low-value review overhead (every patch bump reviewed like a major upgrade) or, worse, major/security updates getting the same rubber-stamp treatment as a patch — neither is safe or efficient.
 
 ---
 
