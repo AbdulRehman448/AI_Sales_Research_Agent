@@ -18,3 +18,15 @@ This is a local-machine security policy quirk, not a project configuration probl
 ### 2026-07-22 — `pnpm --dir <dir> exec` breaks file-path arguments in pre-commit hooks
 
 Pre-commit passes file paths relative to the repo root (e.g., `frontend/foo.ts`). The first `.pre-commit-config.yaml` draft called `pnpm --dir frontend exec eslint --fix frontend/foo.ts` — but `--dir` changes the subprocess's working directory to `frontend/` *before* the file argument is appended, so ESLint looked for `frontend/frontend/foo.ts` and failed with "no files matching pattern." Switching to a direct, cwd-independent invocation (`node frontend/node_modules/eslint/bin/eslint.js --fix`) fixed it and is also more cross-platform-portable than referencing `.bin/eslint` (which resolves to a POSIX shell script on some platforms and a `.CMD` shim on Windows — neither of which Python's subprocess spawner can execute directly without a shell).
+
+### 2026-07-22 — ESLint flat config needs `"type": "module"` in `package.json`
+
+ESLint 9+'s flat config (`eslint.config.js`) is written with `import`/`export` syntax. Without `"type": "module"` set in `package.json`, Node treats `.js` files as CommonJS by default and fails to load the config. Fix: add `"type": "module"` to `package.json` whenever `eslint.config.js` uses ESM syntax.
+
+### 2026-07-22 — Prettier flags auto-generated lockfiles unless explicitly ignored
+
+`prettier --check .` treats `pnpm-lock.yaml` like any other file and flags its formatting as non-compliant — lockfiles are machine-generated and shouldn't be reformatted by a code formatter. Fix: add a `.prettierignore` excluding `pnpm-lock.yaml` (and `node_modules`, `.next`, `dist`, `build`) from the start, before the first real `prettier --check` run.
+
+### 2026-07-22 — `tsc --noEmit` hard-errors when zero TypeScript files exist yet
+
+`tsc --noEmit` fails with `TS18003: No inputs were found in config file` whenever a `tsconfig.json`'s `include` pattern matches zero files — which is always true for a frontend scaffolded (Phase 0) before its first `.ts`/`.tsx` file exists (Phase 8). There's no compiler flag to make this a non-error. Don't wire a `typecheck` script until real source files exist; `tsconfig.json`'s `strict` settings can still be configured in advance without a script that's guaranteed to fail on an empty project.
