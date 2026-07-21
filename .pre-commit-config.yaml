@@ -23,12 +23,12 @@ repos:
 
       - id: eslint
         name: eslint (frontend)
-        entry: pnpm --dir frontend exec eslint --fix
+        entry: node frontend/node_modules/eslint/bin/eslint.js --fix
         language: system
         files: ^frontend/.*\.(js|jsx|ts|tsx)$
 
       - id: prettier
         name: prettier (frontend)
-        entry: pnpm --dir frontend exec prettier --write
+        entry: node frontend/node_modules/prettier/bin/prettier.cjs --write
         language: system
         files: ^frontend/.*\.(js|jsx|ts|tsx|json|md|ya?ml)$

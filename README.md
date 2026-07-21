@@ -37,3 +37,9 @@ For now:
 ## Contributing
 
 All changes follow `docs/engineering-standards.md` — in particular, the trunk-based Git workflow with Conventional Commits (Section 8) and the Definition of Done (Section 26) before any task is considered complete.
+
+Install pre-commit hooks once, after `uv sync` has been run in `backend/`:
+```
+uv run --project backend pre-commit install
+```
+This runs `ruff` (backend) and ESLint + Prettier (frontend) automatically before each commit.
