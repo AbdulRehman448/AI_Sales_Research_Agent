@@ -1,0 +1,64 @@
+name: CI
+
+# Phase 0 skeleton only: proves the pipeline runs for both backend and frontend.
+# Real lint/type/test enforcement and branch-protection gating is added in Phase 11.
+
+on:
+  pull_request:
+
+jobs:
+  backend:
+    name: Backend skeleton check
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          python-version: "3.12"
+
+      - name: Sync dependencies
+        run: uv sync
+
+      - name: Verify ruff runs
+        run: uv run ruff --version
+
+      - name: Verify mypy runs
+        run: uv run mypy --version
+
+      - name: Verify pytest runs
+        run: uv run pytest --version
+
+  frontend:
+    name: Frontend skeleton check
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: "11"
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify tsc runs
+        run: pnpm exec tsc --version
+
+      - name: Verify eslint runs
+        run: pnpm exec eslint --version

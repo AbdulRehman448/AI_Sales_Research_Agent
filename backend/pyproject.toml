@@ -1,0 +1,6 @@
+[project]
+name = "ai-sales-research-agent-backend"
+version = "0.1.0"
+description = "Backend for AI Sales Research Agent"
+requires-python = ">=3.11"
+dependencies = []
