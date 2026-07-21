@@ -2,7 +2,7 @@
 #   uv run --project backend pre-commit install
 #
 # Hooks shell out to the same uv/pnpm-managed tool versions used locally and in CI
-# (docs/engineering-standards.md Section 5: one tool version per language, no drift).
+# (one tool version per language, no drift).
 
 repos:
   - repo: local

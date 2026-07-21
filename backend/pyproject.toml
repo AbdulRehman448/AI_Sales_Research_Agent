@@ -13,9 +13,9 @@ dev = [
     "ruff>=0.15.22",
 ]
 
-# Pinned to the project's documented Python standard (Engineering Standards Section 3),
-# independent of whichever interpreter actually runs locally (see docs/vault/decisions.md
-# for the temporary 3.14 local workaround) — code must stay valid for 3.12/CI/production.
+# Pinned to the project's documented Python standard (3.12), independent of whichever
+# interpreter actually runs locally (see the Engineering-Vault for the temporary 3.14
+# local workaround) — code must stay valid for 3.12/CI/production.
 [tool.ruff]
 target-version = "py312"
 
