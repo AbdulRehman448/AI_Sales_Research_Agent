@@ -4,8 +4,8 @@ version = "0.1.0"
 description = "Backend for AI Sales Research Agent"
 requires-python = ">=3.11"
 dependencies = [
-    "fastapi",
-    "uvicorn[standard]",
+    "fastapi>=0.139.2",
+    "uvicorn[standard]>=0.51.0",
 ]
 
 [dependency-groups]
